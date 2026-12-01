@@ -40,6 +40,7 @@ class Sounds(commands.Cog):
 
     @command(help='Play a sound by its name/path')
     async def sound(self, ctx, *sound) -> None:
+        print(f'=== !sound: {sound} ===')
         track_no = 0
         def not_track_specifier(arg: str) -> bool:
             prefix = 'track='
@@ -54,7 +55,7 @@ class Sounds(commands.Cog):
             except:
                 return True
         sound = ' '.join(filter(not_track_specifier, sound)).strip()
-        print(sound)
+        print(f'=== !sound: "{sound}" ===')
         vc = await self.app.connect_to_vc(ctx)
         file = self.get_sound(sound)
         if file is None:
