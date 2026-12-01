@@ -2,6 +2,7 @@
 # with the added mix_in method seen below in the Mixer class
 
 from collections.abc import Callable
+from dataclasses import dataclass
 import discord
 import subprocess
 import numpy as np
@@ -12,16 +13,22 @@ import time
 # frame = 20ms
 FRAME_SIZE = int(48000 * 2 * 2 * 20/1000)
 
-# utility class for a stream
+# utility classes for a stream
 
+@dataclass(frozen=True)
+class SourceData:
+    path: str
+    after: Callable[[], object] | None = None
+    track: int | None = None
+    audio_filter: str | None = None
 
 class FFmpegStream:
-    def __init__(self, path: str, after: Callable[[], object] | None = None, track: int | None = None) -> None:
-        self.after = after
-        self.track = track
+    def __init__(self, source: SourceData) -> None:
+        self.after = source.after
+        self.track = source.track
         # get an ffmpeg stream of the source
-        af = "volume=1.5" if track == 1 else "loudnorm"
-        cmd = ["ffmpeg", "-i", path,
+        af = source.audio_filter if source.audio_filter is not None else "volume=1.5" if source.track == 1 else "loudnorm"
+        cmd = ["ffmpeg", "-i", source.path,
                "-f", "s16le",  # signed 16-bit little-endian
                "-ar", "48000",  # bitrate
                "-ac", "2",  # dual channel
@@ -50,15 +57,15 @@ class FFmpegStream:
 
 
 class Mixer(discord.AudioSource):
-    def __init__(self, initial_path: str | None = None, after: Callable[[], object] | None = None, track: int | None = None) -> None:
+    def __init__(self, source: SourceData | None = None) -> None:
         self.sources: list[FFmpegStream] = []
         self.lock = threading.Lock()
-        if initial_path:
-            self.mix_in(initial_path, after, track)
+        if source is not None:
+            self.mix_in(source)
     # add a sound to the mixer
 
-    def mix_in(self, path: str, after: Callable[[], object] | None = None, track: int | None = None) -> None:
-        stream = FFmpegStream(path, after, track)
+    def mix_in(self, source: SourceData) -> None:
+        stream = FFmpegStream(source)
         time.sleep(1)
         with self.lock:
             self.sources.append(stream)

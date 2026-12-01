@@ -59,7 +59,7 @@ class Sounds(commands.Cog):
         if file is None:
             await ctx.send('no such sound')
             return
-        self.app.musicq.add(file, vc=vc, track=track_no)
+        self.app.musicq.add(file, vc=vc, track=track_no, audio_filter='loudnorm')
 
     @command(help='Connect the bot to the VC you\'re in')
     async def join(self, ctx) -> None:

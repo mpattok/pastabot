@@ -1,13 +1,14 @@
 import os
 import asyncio
 import discord
-from .mixer import Mixer
+from .mixer import SourceData, Mixer
 
 
 class QueueItem:
-    def __init__(self, path: str, dir_to_rm: str | None) -> None:
+    def __init__(self, path: str, dir_to_rm: str | None, audio_filter: str | None = None) -> None:
         self.path = path
         self.dir_to_rm = dir_to_rm
+        self.audio_filter = audio_filter
 
     def __str__(self) -> str:
         return f"{self.path}"
@@ -91,9 +92,9 @@ class Queue:
                     vc.stop()
                 self.mixer = None
 
-    def add(self, path: str, dir_to_rm: str | None = None, vc: discord.VoiceClient | None = None, track: int = 0) -> None:
+    def add(self, path: str, dir_to_rm: str | None = None, vc: discord.VoiceClient | None = None, track: int = 0, audio_filter: str | None = None) -> None:
         print(f"Adding {path}")
-        item = QueueItem(path, dir_to_rm)
+        item = QueueItem(path, dir_to_rm, audio_filter)
         self.enqueue(item, track)
         # if not self.peek(track).playing:
         #     print("Playing it...")
@@ -127,8 +128,9 @@ class Queue:
         def after() -> None:
             vc.loop.call_soon_threadsafe(self._after_impl, track, vc)
         self.set_playing(track)
+        source = SourceData(item.path, after, track, item.audio_filter)
         if self.mixer is None or not vc.is_playing():
-            self.mixer = Mixer(item.path, after, track)
+            self.mixer = Mixer(source)
             vc.play(self.mixer)
         else:
-            self.mixer.mix_in(item.path, after, track)
+            self.mixer.mix_in(source)
