@@ -10,7 +10,7 @@ import time
 import wave
 
 from app import App, Auth, command
-
+from tools.lru import LRU
 
 def timeit(f, *args, **kwargs):
     t0 = time.time()
@@ -36,100 +36,50 @@ async def log_and_send(msg, ctx=None) -> None:
 
 
 class PiperCache:
-    class Node:
-        def __init__(self, name, voice, nxt):
-            self.name = name
-            self.voice = voice
-            self.prev = None
-            self.nxt = nxt
+    def __init__(self, cap: int = 5):
+        self.lru: LRU[str, PiperVoice] = LRU(cap=cap)
 
-    def __init__(self, cap=5):
-        cap = max(cap, 0)
-        self.cap = cap
-        self.head = None
-        self.tail = None
-        self.map = {}
+    def __getitem__(self, name: str) -> PiperVoice:
+        return self.lru[name]
 
-    def unlink(self, name, from_map=True):
-        node = self.map[name]
-        if node.prev:
-            node.prev.nxt = node.nxt
-        else:
-            self.head = node.nxt
-        if node.nxt:
-            node.nxt.prev = node.prev
-        else:
-            self.tail = node.prev
-        if from_map:
-            del self.map[name]
-        node.prev = None
-        node.nxt = None
-        return node
-
-    def insert(self, name, voice) -> None:
-        try:
-            self.map[name].voice = voice
-            self.touch(name)
-            return
-        except:
-            pass
-        if self.cap > 0 and len(self) >= self.cap:
-            assert self.tail is not None
-            self.unlink(self.tail.name)
-        node = PiperCache.Node(name, voice, self.head)
-        self.head = node
-        if node.nxt is None:
-            self.tail = node
-        self.map[name] = node
-
-    def touch(self, name) -> None:
-        node = self.unlink(name, from_map=False)
-        node.nxt = self.head
-        self.head = node
-        if node.nxt is None:
-            self.tail = node
-
-    def __getitem__(self, name):
-        self.touch(name)
-        return self.map[name].voice
-
-    def __setitem__(self, name, voice) -> None:
-        self.insert(name, voice)
+    def __setitem__(self, name: str, voice: PiperVoice) -> None:
+        self.lru[name] = voice
 
     def __len__(self):
-        return len(self.map)
+        return len(self.lru)
 
-    def __delitem__(self, name) -> None:
-        self.unlink(name)
+    def __delitem__(self, name: str) -> None:
+        del self.lru[name]
 
     def __contains__(self, name):
-        return name in self.map
+        return name in self.lru
 
-    async def load(self, voice, ctx=None):
-        if voice not in self:
-            os.makedirs('piper', exist_ok=True)
-            path = os.path.join('piper', f'{voice}.onnx')
-            log_loading = True
+    async def load(self, name: str, ctx: commands.Context | None = None) -> PiperVoice:
+        if name in self:
+            return self[name]
+        os.makedirs('piper', exist_ok=True)
+        path = os.path.join('piper', f'{name}.onnx')
+        log_loading = True
+        if not file_exists(path):
+            log_loading = False
+            await log_and_send(f'Downloading Piper voice {name}...', ctx)
+            _, t = timeit(subprocess.run, [sys.executable, '-m', 'piper.download_voices',
+                                           '--download-dir', 'piper', name])
             if not file_exists(path):
-                log_loading = False
-                await log_and_send(f'Downloading Piper voice {voice}...', ctx)
-                _, t = timeit(subprocess.run, [sys.executable, '-m', 'piper.download_voices',
-                                               '--download-dir', 'piper', voice])
-                if not file_exists(path):
-                    raise ValueError(
-                        f'Failed to download Piper voice {voice} (took {t:.2f}s)')
-                await log_and_send(f'Downloading Piper voice {voice} took {t:.2f}s. Loading it...', ctx)
-            if log_loading:
-                await log_and_send(f'Loading piper voice {voice}...', ctx)
-            self[voice], t = timeit(PiperVoice.load, path)
-            await log_and_send(f'Loading piper voice {voice} took {t:.2f}s', ctx)
-        return self[voice]
+                raise ValueError(
+                    f'Failed to download Piper voice {name} (took {t:.2f}s)')
+            await log_and_send(f'Downloading Piper voice {name} took {t:.2f}s. Loading it...', ctx)
+        if log_loading:
+            await log_and_send(f'Loading piper voice {name}...', ctx)
+        self[name], t = timeit(PiperVoice.load, path)
+        await log_and_send(f'Loading piper voice {name} took {t:.2f}s', ctx)
+        return self[name]
 
 
-async def generate(speech, msgid, lang='en', tld='co.uk', voices=None, ctx=None):
+async def generate(speech: str, msgid: str, voices: PiperCache, lang: str = 'en', tld: str = 'co.uk', ctx: commands.Context | None = None) -> tuple[str | None, str | None]:
     os.makedirs(f'tts/{msgid}', exist_ok=True)
 
-    def gen_with_args(use_lang, use_tld):
+    def gen_with_args(use_lang: bool, use_tld: bool) -> tuple[str | None, str | None]:
         try:
             if use_lang and use_tld:
                 gTTS(speech, lang=lang, tld=tld).save(
@@ -161,9 +111,6 @@ async def generate(speech, msgid, lang='en', tld='co.uk', voices=None, ctx=None)
                         f'Cannot generate speech for "{speech}" with tld={tld}, lang={lang}')
     if tld != 'piper':
         return gen_with_args(True, True)
-    if voices is None:
-        raise ValueError(
-            "Can't generate Piper voice without Piper voice cache")
     voice = await voices.load(lang, ctx)
     with wave.open(f'tts/{msgid}/{msgid}.wav', 'wb') as wav_file:
         voice.synthesize_wav(speech, wav_file)
@@ -185,7 +132,7 @@ def clean_msg(msg):
 class TTS(commands.Cog):
     def __init__(self, app: App):
         self.app: App = app
-        self.voices = PiperCache()
+        self.voices: PiperCache = PiperCache()
 
     async def speak(self, ctx, filename, filedir) -> None:
         if filename is None or filedir is None:
@@ -281,7 +228,7 @@ Nigeria - com.ng""")
             return
         assert isinstance(entry['lang'], str)
         assert isinstance(entry['tld'], str)
-        filename, filedir = await generate(content, str(msg.id), entry['lang'], entry['tld'], self.voices, ctx)
+        filename, filedir = await generate(content, str(msg.id), self.voices, entry['lang'], entry['tld'], ctx)
         await self.speak(ctx, filename, filedir)
         async with self.app.config as config:
             config['tts'][str(ctx.author.id)][str(
@@ -308,7 +255,7 @@ Nigeria - com.ng""")
                     to_load[voice] = t
         to_load_sorted = sorted(
             list(to_load), key=lambda voice: to_load[voice], reverse=True)
-        if self.voices.cap > 0:
-            to_load_sorted = to_load_sorted[:self.voices.cap]
+        if self.voices.lru.cap > 0:
+            to_load_sorted = to_load_sorted[:self.voices.lru.cap]
         for voice in to_load_sorted:
             self.voices[voice] = await self.voices.load(voice)

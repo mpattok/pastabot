@@ -40,13 +40,27 @@ class Sounds(commands.Cog):
 
     @command(help='Play a sound by its name/path')
     async def sound(self, ctx, *sound) -> None:
-        sound = ' '.join(sound).strip()
+        track_no = 0
+        def not_track_specifier(arg: str) -> bool:
+            prefix = 'track='
+            if not arg.startswith(prefix):
+                return True
+            try:
+                n = int(arg[len(prefix):])
+                assert arg == f'{prefix}={n}'
+                nonlocal track_no
+                track_no = n
+                return False
+            except:
+                return True
+        sound = ' '.join(filter(not_track_specifier, sound)).strip()
+        print(sound)
         vc = await self.app.connect_to_vc(ctx)
         file = self.get_sound(sound)
         if file is None:
             await ctx.send('no such sound')
             return
-        self.app.musicq.add(file, vc=vc)
+        self.app.musicq.add(file, vc=vc, track=track_no)
 
     @command(help='Connect the bot to the VC you\'re in')
     async def join(self, ctx) -> None:
