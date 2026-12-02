@@ -1,12 +1,13 @@
 # this should be a drop-in replacement for discord.FFmpegPCMAudio,
 # with the added mix_in method seen below in the Mixer class
 
+from __future__ import annotations
+
 from collections.abc import Callable
 from dataclasses import dataclass
 import discord
 import subprocess
 import numpy as np
-import threading
 import time
 
 # audio = 48K, 16-bit (2 bytes), dual channel
@@ -81,6 +82,7 @@ class Mixer(discord.AudioSource):
             if time.time() - self.start < self.warmup: return b'\x00' * FRAME_SIZE
             data = b'' if self.closed or self.proc.stdout is None else self.proc.stdout.read(FRAME_SIZE)
             if not data: self.close()
+            print(data)
             return data
         def close(self) -> None:
             if self.closed: return
