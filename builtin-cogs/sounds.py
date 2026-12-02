@@ -160,27 +160,7 @@ class Sounds(commands.Cog):
         def after(err):
             if err: print('>>> single_sound finished with no erros')
             else: print(f'>>> single_sound error: {err!r}')
-        original_encode = discord.opus.Encoder.encode
-        def debug_encode(self: discord.opus.Encoder, pcm: bytes, frame_size: int) -> bytes:
-            result = original_encode(self, pcm, frame_size)
-            print(f'>>> debug_encode PCM: {len(pcm)} bytes\n\tOpus: {len(result)} bytes')
-            return result
-        original_send = vc.send_audio_packet
-        def debug_send(data, *, encode=True):
-            print(f'>>> debug_send sending audio packet:\n\t{len(data)} bytes, encode={encode}')
-            try:
-                result = original_send(data, encode=encode)
-                print('>>> debug_send: packet sent successfully')
-                return result
-            except Exception as e:
-                print(f'>>> debug_send: packet transmission failed: {e!r}')
-                raise
-        discord.opus.Encoder.encode = debug_encode
-        vc.send_audio_packet = debug_send
         vc.play(discord.FFmpegPCMAudio(file), after=after)
-        discord.opus.Encoder.encode = original_encode
-        vc.send_audio_packet = original_send
-
 
     @command(auth=Auth.MODERATOR)
     async def vc_debug(self, ctx) -> None:
