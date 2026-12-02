@@ -1,3 +1,4 @@
+import discord
 from discord.ext import commands
 import json
 import os
@@ -144,7 +145,7 @@ class Sounds(commands.Cog):
         self.app.musicq.mixer.dump(name)
         path = Path(name)
         if path.is_file():
-            await ctx.send(file=path)
+            await ctx.send(file=discord.File(path))
             path.unlink()
         else:
             await ctx.send('dump failed')
