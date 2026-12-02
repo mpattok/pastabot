@@ -14,49 +14,6 @@ import time
 # frame = 20ms
 FRAME_SIZE = int(48000 * 2 * 2 * 20/1000)
 
-# utility classes for a stream
-
-@dataclass(frozen=True)
-class SourceData:
-    path: str
-    after: Callable[[], object] | None = None
-    track: int | None = None
-    audio_filter: str | None = None
-
-class FFmpegStream:
-    def __init__(self, source: SourceData) -> None:
-        self.after = source.after
-        self.track = source.track
-        # get an ffmpeg stream of the source
-        af = source.audio_filter if source.audio_filter is not None else "volume=1.5" if source.track == 1 else "loudnorm"
-        cmd = ["ffmpeg", "-i", source.path,
-               "-f", "s16le",  # signed 16-bit little-endian
-               "-ar", "48000",  # bitrate
-               "-ac", "2",  # dual channel
-               "-filter:a", af,  # normalize
-               "pipe:1"]  # send to pipe instead of file
-        self.proc: subprocess.Popen[bytes] | None = subprocess.Popen(cmd,
-                                                                     stdout=subprocess.PIPE,
-                                                                     stderr=subprocess.DEVNULL
-                                                                     )
-
-    def read(self) -> bytes:
-        # get frame of data (nothing if already closed)
-        data = b'' if self.proc is None or self.proc.stdout is None else self.proc.stdout.read(
-            FRAME_SIZE)
-        # cleanup if we read nothing
-        if not data and self.after is not None:
-            self.after()
-            self.after = None
-        return data
-
-    def close(self) -> None:
-        # clean up the ffmpeg stream
-        if self.proc:
-            self.proc.kill()
-            self.proc = None
-
-
 class Mixer(discord.AudioSource):
     @dataclass(frozen=True)
     class Source:

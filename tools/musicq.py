@@ -4,7 +4,7 @@ from collections import deque
 import discord
 import shutil
 
-from .mixer import SourceData, Mixer
+from .mixer import Mixer
 
 class QueueItem:
     def __init__(self, path: str, dir_to_rm: str | None, audio_filter: str = 'loudnorm') -> None:

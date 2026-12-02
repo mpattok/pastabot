@@ -149,3 +149,12 @@ class Sounds(commands.Cog):
             path.unlink()
         else:
             await ctx.send('dump failed')
+
+    @command(auth=Auth.MODERATOR)
+    async def single_sound(self, ctx, *sound) -> None:
+        vc = await self.app.connect_to_vc(ctx)
+        file = self.get_sound(' '.join(sound).strip())
+        if file is None:
+            await ctx.send('no such sound')
+            return
+        vc.play(discord.FFmpegPCMAudio(file))
