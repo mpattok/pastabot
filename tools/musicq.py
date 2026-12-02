@@ -1,14 +1,17 @@
-import os
 import asyncio
+from collections.abc import Callable
+from collections import deque
 import discord
+import shutil
+
 from .mixer import SourceData, Mixer
 
-
 class QueueItem:
-    def __init__(self, path: str, dir_to_rm: str | None, audio_filter: str | None = None) -> None:
+    def __init__(self, path: str, dir_to_rm: str | None, audio_filter: str = 'loudnorm') -> None:
         self.path = path
         self.dir_to_rm = dir_to_rm
         self.audio_filter = audio_filter
+        self.stream: Mixer.Stream | None = None
 
     def __str__(self) -> str:
         return f"{self.path}"
@@ -62,7 +65,7 @@ class Queue:
         self.qs[track] = self.qs[track][1:]
         if item.dir_to_rm:
             to_rm = item.dir_to_rm.replace('"', '\\"')
-            os.system(f"rm -r \"{to_rm}\"")
+            shutil.rmtree(to_rm)
         return item
 
     def peek(self, track: int = 0) -> QueueItem | None:
@@ -76,23 +79,26 @@ class Queue:
 
     def stop(self, vc: discord.VoiceClient | None, track: int | None = None) -> None:
         # if vc and vc.is_playing: vc.stop()
+        target = None
+        if track is not None:
+            item = self.peek(track)
+            if item is not None:
+                target = item.stream
         if self.mixer:
             i = 0
-            while i < len(self.mixer.sources):
-                source = self.mixer.sources[i]
-                if track is None or source.track == track:
-                    if source.after:
-                        source.after()
-                    source.close()
-                    del self.mixer.sources[i]
+            while i < len(self.mixer.streams):
+                stream = self.mixer.streams[i]
+                if track is None or stream is target:
+                    stream.close()
+                    del self.mixer.streams[i]
                 else:
                     i += 1
-            if len(self.mixer.sources) == 0:
+            if len(self.mixer.streams) == 0:
                 if vc and vc.is_playing():
                     vc.stop()
                 self.mixer = None
 
-    def add(self, path: str, dir_to_rm: str | None = None, vc: discord.VoiceClient | None = None, track: int = 0, audio_filter: str | None = None) -> None:
+    def add(self, path: str, dir_to_rm: str | None = None, vc: discord.VoiceClient | None = None, track: int = 0, audio_filter: str = 'loudnorm') -> None:
         print(f"Adding {path}")
         item = QueueItem(path, dir_to_rm, audio_filter)
         self.enqueue(item, track)
@@ -128,9 +134,9 @@ class Queue:
         def after() -> None:
             vc.loop.call_soon_threadsafe(self._after_impl, track, vc)
         self.set_playing(track)
-        source = SourceData(item.path, after, track, item.audio_filter)
+        source = Mixer.Source(item.path, after, item.audio_filter)
         if self.mixer is None or not vc.is_playing():
             self.mixer = Mixer(source)
             vc.play(self.mixer)
         else:
-            self.mixer.mix_in(source)
+            item.stream = self.mixer.mix_in(source)

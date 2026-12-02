@@ -57,48 +57,73 @@ class FFmpegStream:
 
 
 class Mixer(discord.AudioSource):
-    def __init__(self, source: SourceData | None = None) -> None:
-        self.sources: list[FFmpegStream] = []
-        self.lock = threading.Lock()
-        if source is not None:
+    @dataclass(frozen=True)
+    class Source:
+        path: str
+        after: Callable[[], object] | None = None
+        audio_filter: str = 'loudnorm'
+    class Stream:
+        def __init__(self, source: Mixer.Source, warmup: float = 1.0):
+            self.source: Mixer.Source = source
+            cmd = [
+                'ffmpeg', '-i', source.path,
+                '-f', 's16le', '-ar', '48000', '-ac', '2',
+                '-filter:a', source.audio_filter,
+                'pipe:1'
+            ]
+            self.proc: subprocess.Popen[bytes] = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+            )
+            self.start = time.time()
+            self.warmup = warmup
+            self.closed: bool = False
+        def read(self) -> bytes:
+            if time.time() - self.start < self.warmup: return b'\x00' * FRAME_SIZE
+            data = b'' if self.closed or self.proc.stdout is None else self.proc.stdout.read(FRAME_SIZE)
+            if not data: self.close()
+            return data
+        def close(self) -> None:
+            if self.closed: return
+            self.closed = True
+            self.proc.kill()
+            if self.source.after: self.source.after()
+    def __init__(self, *sources: Mixer.Source) -> None:
+        self.streams: list[Mixer.Stream] = []
+        for source in sources:
             self.mix_in(source)
+
     # add a sound to the mixer
 
-    def mix_in(self, source: SourceData) -> None:
-        stream = FFmpegStream(source)
-        time.sleep(1)
-        with self.lock:
-            self.sources.append(stream)
+    def mix_in(self, source: Mixer.Source) -> Mixer.Stream:
+        stream = Mixer.Stream(source)
+        self.streams.append(stream)
+        return stream
     # used by discord to get a frame
 
     def read(self) -> bytes:
-        with self.lock:
-            # play nothing if no sources (keeps stream alive)
-            if not self.sources:
-                return b'\x00' * FRAME_SIZE
-            # get each frame's chunks and update live sources
-            chunks: list[bytes] = []
-            alive_sources: list[FFmpegStream] = []
-            for s in self.sources:
-                data = s.read()
-                if data:
-                    chunks.append(data)
-                    alive_sources.append(s)
-                else:
-                    s.close()
-            self.sources = alive_sources
-        # no chunks = no live sources. play nothing as before
-        if not chunks:
+        # play nothing if no sources (keeps stream alive)
+        if not self.streams:
             return b'\x00' * FRAME_SIZE
+        # get each frame's chunks and update live sources
+        chunks: list[bytes] = []
+        alive_streams: list[Mixer.Stream] = []
+        for stream in self.streams:
+            data = stream.read()
+            if data:
+                chunks.append(data)
+                alive_streams.append(stream)
+        self.streams = alive_streams
+        # no chunks = no live sources
+        if not chunks: return b''
         # get chunks that are the right size
         padded: list[bytes] = []
-        for c in chunks:
+        for chunk in chunks:
             # ensure length = frame size
-            if len(c) < FRAME_SIZE:
-                c += b'\x00' * (FRAME_SIZE - len(c))  # pad
-            padded.append(c)
+            if len(chunk) < FRAME_SIZE:
+                chunk += b'\x00' * (FRAME_SIZE - len(chunk))  # pad
+            padded.append(chunk)
         # combine the chunks
         mixed = np.zeros(FRAME_SIZE // 2, dtype=np.int32)
-        for c in padded:
-            mixed += np.frombuffer(c, dtype='<i2')
+        for chunk in padded:
+            mixed += np.frombuffer(chunk, dtype='<i2')
         return np.clip(mixed, -32768, 32767).astype('<i2').tobytes()
