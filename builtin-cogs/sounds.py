@@ -135,3 +135,16 @@ class Sounds(commands.Cog):
             await ctx.send('No sounds found. Try with no arguments for root list')
         else:
             await ctx.send(f'{query} sounds:\n{res}')
+
+    @command(auth=Auth.MODERATOR)
+    async def dump_mixer(self, ctx, name) -> None:
+        if not self.app.musicq.mixer:
+            await ctx.send('no mixer')
+            return
+        self.app.musicq.mixer.dump(name)
+        path = Path(name)
+        if path.is_file():
+            await ctx.send(file=path)
+            path.unlink()
+        else:
+            await ctx.send('dump failed')

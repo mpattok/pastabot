@@ -93,6 +93,7 @@ class Mixer(discord.AudioSource):
         self.streams: list[Mixer.Stream] = []
         for source in sources:
             self.mix_in(source)
+        self.all_output: bytes = b''
 
     # add a sound to the mixer
 
@@ -102,7 +103,7 @@ class Mixer(discord.AudioSource):
         return stream
     # used by discord to get a frame
 
-    def read(self) -> bytes:
+    def _read(self) -> bytes:
         # play nothing if no sources (keeps stream alive)
         if not self.streams:
             return b'\x00' * FRAME_SIZE
@@ -129,3 +130,12 @@ class Mixer(discord.AudioSource):
         for chunk in padded:
             mixed += np.frombuffer(chunk, dtype='<i2')
         return np.clip(mixed, -32768, 32767).astype('<i2').tobytes()
+
+    def read(self) -> bytes:
+        data = self._read()
+        self.all_output += data
+        return data
+
+    def dump(self, path: str) -> None:
+        with open(path, 'wb') as f:
+            f.write(self.all_output)
