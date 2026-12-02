@@ -157,4 +157,26 @@ class Sounds(commands.Cog):
         if file is None:
             await ctx.send('no such sound')
             return
-        vc.play(discord.FFmpegPCMAudio(file))
+        def after(err):
+            if err: print('>>> single_sound finished with no erros')
+            else: print(f'>>> single_sound error: {err!r}')
+        vc.play(discord.FFmpegPCMAudio(file), after=after)
+
+    @command(auth=Auth.MODERATOR)
+    async def vc_debug(self, ctx) -> None:
+        vc = await self.app.connect_to_vc(ctx)
+        member = vc.guild.me
+        if member is None or member.voice is None:
+            await ctx.send('Cannot get member voice state')
+            return
+        await ctx.send(f"""- Connected: {vc.is_connected()}
+- Playing: {vc.is_playing()}
+- Paused: {vc.is_paused()}
+- Latency: {vc.latency}
+- Average latency: {vc.average_latency}
+- Channel: {vc.channel}
+- Opus loaded: {discord.opus.is_loaded()}
+- Server muted: {member.voice.mute}
+- Self muted: {member.voice.self_mute}
+- Suppressed: {member.voice.suppress}
+- Speak permission: {vc.channel.permissions_for(member).speak}""")

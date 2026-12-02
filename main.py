@@ -1,3 +1,5 @@
+import logging
+
 from app import App
 
 
@@ -7,4 +9,6 @@ def main() -> None:
 
 
 if __name__ == '__main__':
+    logging.basicConfig(level=logging.DEBUG)
+    logging.getLogger('discord').setLevel(logging.DEBUG)
     main()
