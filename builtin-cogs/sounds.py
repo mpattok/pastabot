@@ -10,6 +10,13 @@ from app import App, Auth, command
 class Sounds(commands.Cog):
     def __init__(self, app: App):
         self.app: App = app
+        self.original_encode = discord.opus.Encoder.encode
+        _self = self
+        def debug_encode(self: discord.opus.Encoder, pcm: bytes, frame_size: int) -> bytes:
+            result = _self.original_encode(self, pcm, frame_size)
+            print(f'>>> debug_encode PCM: {len(pcm)} bytes\n\tOpus: {len(result)} bytes')
+            return result
+        discord.opus.Encoder.encode = debug_encode
 
     @command(help='Clear the sound queue')
     async def clear(self, ctx) -> None:
@@ -166,8 +173,9 @@ class Sounds(commands.Cog):
     async def vc_debug(self, ctx) -> None:
         vc = await self.app.connect_to_vc(ctx)
         member = vc.guild.me
-        if member is None or member.voice is None:
-            await ctx.send('Cannot get member voice state')
+        player = vc._player
+        if member is None or member.voice is None or player is None:
+            await ctx.send(f'None in ({member!r}, {member.voice!r}, {player!r})')
             return
         await ctx.send(f"""- Connected: {vc.is_connected()}
 - Playing: {vc.is_playing()}
@@ -179,4 +187,9 @@ class Sounds(commands.Cog):
 - Server muted: {member.voice.mute}
 - Self muted: {member.voice.self_mute}
 - Suppressed: {member.voice.suppress}
-- Speak permission: {vc.channel.permissions_for(member).speak}""")
+- Speak permission: {vc.channel.permissions_for(member).speak}
+- Player: {player}
+- Thread alive: {player.is_alive()}
+- Player error: {player._current_error}
+- Source: {player.source}
+- Source is Opus: {player.source.is_opus()}""")
