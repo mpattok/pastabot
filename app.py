@@ -15,7 +15,7 @@ from typing import Any, TypedDict
 
 from tools.auth import Auth
 from tools.config import Config
-from tools.musicq import Queue as MusicQueue
+from tools.musicq import MusicQueue
 
 # types
 
@@ -39,6 +39,7 @@ class App:
         self.config = Config.open('config.json', is_async=True)
         self.auth = Auth(self.config)
         self.musicq = MusicQueue()
+        self.vc_lock = asyncio.Lock()
         self.ip: IP = {'enabled': enable_ip,
                        'ip': None, 'time': 0, 'ttl': 3600}
         intents = discord.Intents.default()
@@ -93,15 +94,15 @@ class App:
 
     # connect to the VC the context author is connected to
     async def connect_to_vc(self, ctx: Context) -> discord.VoiceClient:
-        vc: discord.VoiceProtocol | None = ctx.voice_client
-        if vc is None:
-            assert isinstance(ctx.author, discord.Member)
-            if ctx.author.voice is None or ctx.author.voice.channel is None:
-                raise RuntimeError('you must be in a voice channel')
-            async with self.musicq.lock:
+        async with self.vc_lock:
+            vc: discord.VoiceProtocol | None = ctx.voice_client
+            if vc is None:
+                assert isinstance(ctx.author, discord.Member)
+                if ctx.author.voice is None or ctx.author.voice.channel is None:
+                    raise RuntimeError('you must be in a voice channel')
                 vc = await ctx.author.voice.channel.connect()
-        assert isinstance(vc, discord.VoiceClient)
-        return vc
+            assert isinstance(vc, discord.VoiceClient)
+            return vc
 
     # get the bot's IP address if it is enabled
     def get_ip(self) -> str:

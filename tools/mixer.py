@@ -14,12 +14,14 @@ import time
 # frame = 20ms
 FRAME_SIZE = int(48000 * 2 * 2 * 20/1000)
 
+
 class Mixer(discord.AudioSource):
     @dataclass(frozen=True)
     class Source:
         path: str
         after: Callable[[], object] | None = None
         audio_filter: str = 'loudnorm'
+
     class Stream:
         def __init__(self, source: Mixer.Source, warmup: float = 1.0):
             self.source: Mixer.Source = source
@@ -35,21 +37,40 @@ class Mixer(discord.AudioSource):
             self.start = time.time()
             self.warmup = warmup
             self.closed: bool = False
+
         def read(self) -> bytes:
-            if time.time() - self.start < self.warmup: return b'\x00' * FRAME_SIZE
-            data = b'' if self.closed or self.proc.stdout is None else self.proc.stdout.read(FRAME_SIZE)
-            if not data: self.close()
+            if time.time() - self.start < self.warmup:
+                return b'\x00' * FRAME_SIZE
+            data = b'' if self.closed or self.proc.stdout is None else self.proc.stdout.read(
+                FRAME_SIZE)
+            if not data:
+                self.close()
             return data
+
         def close(self) -> None:
-            if self.closed: return
+            if self.closed:
+                return
             self.closed = True
             self.proc.kill()
-            if self.source.after: self.source.after()
+            if self.source.after:
+                self.source.after()
+
+        def __str__(self) -> str:
+            return f'Stream({self.source.path!r})'
+
+        def __repr__(self) -> str:
+            return f'Stream(source={self.source!r}, warmup={self.warmup!r})'
+
     def __init__(self, *sources: Mixer.Source) -> None:
         self.streams: list[Mixer.Stream] = []
         for source in sources:
             self.mix_in(source)
-        self.all_output: bytes = b''
+
+    def __str__(self) -> str:
+        return f'Mixer({self.streams})'
+
+    def __repr__(self) -> str:
+        return f'Mixer({self.streams!r})'
 
     # add a sound to the mixer
 
@@ -57,9 +78,10 @@ class Mixer(discord.AudioSource):
         stream = Mixer.Stream(source)
         self.streams.append(stream)
         return stream
+
     # used by discord to get a frame
 
-    def _read(self) -> bytes:
+    def read(self) -> bytes:
         # play nothing if no sources (keeps stream alive)
         if not self.streams:
             return b'\x00' * FRAME_SIZE
@@ -73,7 +95,8 @@ class Mixer(discord.AudioSource):
                 alive_streams.append(stream)
         self.streams = alive_streams
         # no chunks = no live sources
-        if not chunks: return b''
+        if not chunks:
+            return b''
         # get chunks that are the right size
         padded: list[bytes] = []
         for chunk in chunks:
@@ -87,11 +110,8 @@ class Mixer(discord.AudioSource):
             mixed += np.frombuffer(chunk, dtype='<i2')
         return np.clip(mixed, -32768, 32767).astype('<i2').tobytes()
 
-    def read(self) -> bytes:
-        data = self._read()
-        self.all_output += data
-        return data
+    def is_opus(self) -> bool:
+        return False
 
-    def dump(self, path: str) -> None:
-        with open(path, 'wb') as f:
-            f.write(self.all_output)
+    def cleanup(self) -> None:
+        pass

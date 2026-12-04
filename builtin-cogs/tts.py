@@ -1,9 +1,9 @@
-import asyncio
 from discord.ext import commands
 from gtts import gTTS
 import os
 from piper import PiperVoice
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -11,6 +11,7 @@ import wave
 
 from app import App, Auth, command
 from tools.lru import LRU
+
 
 def timeit(f, *args, **kwargs):
     t0 = time.time()
@@ -139,11 +140,15 @@ class TTS(commands.Cog):
             return
         try:
             vc = await self.app.connect_to_vc(ctx)
-            async with self.app.musicq.lock:
-                self.app.musicq.add(
-                    f'{filedir}/{filename}', dir_to_rm=filedir, vc=vc, track=1)
+            # async with self.app.musicq.lock:
+            #    self.app.musicq.add(
+            #        f'{filedir}/{filename}', dir_to_rm=filedir, vc=vc, track=1)
+            self.app.musicq.add(vc, 1, f'{filedir}/{filename}',
+                                after=lambda: shutil.rmtree(filedir),
+                                audio_filter='volume=1.5')
         except Exception as e:
             await ctx.send(f'tts.speak: {e}')
+            raise
 
     async def add_tts(self, ctx, user_id, tld, lang) -> None:
         async with self.app.config as config:

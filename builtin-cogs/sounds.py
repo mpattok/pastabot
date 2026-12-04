@@ -1,4 +1,3 @@
-import discord
 from discord.ext import commands
 import json
 import os
@@ -42,6 +41,7 @@ class Sounds(commands.Cog):
     @command(help='Play a sound by its name/path')
     async def sound(self, ctx, *sound) -> None:
         track_no = 0
+
         def not_track_specifier(arg: str) -> bool:
             prefix = 'track='
             if not arg.startswith(prefix):
@@ -60,7 +60,8 @@ class Sounds(commands.Cog):
         if file is None:
             await ctx.send('no such sound')
             return
-        self.app.musicq.add(file, vc=vc, track=track_no, audio_filter='loudnorm')
+        # self.app.musicq.add(file, vc=vc, track=track_no, audio_filter='loudnorm')
+        self.app.musicq.add(vc, track_no, file)
 
     @command(help='Connect the bot to the VC you\'re in')
     async def join(self, ctx) -> None:
@@ -70,8 +71,8 @@ class Sounds(commands.Cog):
     async def leave(self, ctx) -> None:
         await ctx.voice_client.disconnect()
 
-    @command(help='Stop the currently playing sound')
-    async def stop(self, ctx, track: str | None = None) -> None:
+    @command(help='Skip the currently playing sound', aliases=['stop'])
+    async def skip(self, ctx, track: str | None = None) -> None:
         try:
             assert isinstance(track, str)
             track_no = int(track)
@@ -79,9 +80,10 @@ class Sounds(commands.Cog):
             track_no = None
         try:
             vc = ctx.guild.voice_client
-            self.app.musicq.stop(vc, track_no)
+            self.app.musicq.skip(vc, track_no)
         except Exception as e:
             await ctx.send(f'sounds.stop: {e}')
+            raise
 
     def get_list(self, query, path: str | None = None):
         root = self.app.config["sounds"]["prefix"].value(str)
@@ -137,53 +139,7 @@ class Sounds(commands.Cog):
         else:
             await ctx.send(f'{query} sounds:\n{res}')
 
-    @command(auth=Auth.MODERATOR)
-    async def dump_mixer(self, ctx, name) -> None:
-        if not self.app.musicq.mixer:
-            await ctx.send('no mixer')
-            return
-        self.app.musicq.mixer.dump(name)
-        path = Path(name)
-        if path.is_file():
-            await ctx.send(file=discord.File(path))
-            path.unlink()
-        else:
-            await ctx.send('dump failed')
-
-    @command(auth=Auth.MODERATOR)
-    async def single_sound(self, ctx, *sound) -> None:
-        vc = await self.app.connect_to_vc(ctx)
-        file = self.get_sound(' '.join(sound).strip())
-        if file is None:
-            await ctx.send('no such sound')
-            return
-        def after(err):
-            if err: print('>>> single_sound finished with no erros')
-            else: print(f'>>> single_sound error: {err!r}')
-        vc.play(discord.FFmpegPCMAudio(file), after=after)
-
-    @command(auth=Auth.MODERATOR)
+    @command()
     async def vc_debug(self, ctx) -> None:
         vc = await self.app.connect_to_vc(ctx)
-        member = vc.guild.me
-        player = vc._player
-        if member is None or member.voice is None or player is None:
-            await ctx.send(f'None in ({member!r}, {member.voice!r}, {player!r})')
-            return
-        await ctx.send(f"""- Connected: {vc.is_connected()}
-- Playing: {vc.is_playing()}
-- Paused: {vc.is_paused()}
-- Latency: {vc.latency}
-- Average latency: {vc.average_latency}
-- Channel: {vc.channel}
-- Opus loaded: {discord.opus.is_loaded()}
-- Server muted: {member.voice.mute}
-- Self muted: {member.voice.self_mute}
-- Suppressed: {member.voice.suppress}
-- Speak permission: {vc.channel.permissions_for(member).speak}
-- Player: {player}
-- Thread alive: {player.is_alive()}
-- Player error: {player._current_error}
-- Source: {player.source}
-- Source is Opus: {player.source.is_opus()}
-- Discord version: {discord.__version__}""")
+        await ctx.send(f'playing={vc.is_playing()}, queue={self.app.musicq}')
