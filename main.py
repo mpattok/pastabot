@@ -2,6 +2,7 @@ import logging
 
 from app import App
 
+DEBUG = False
 
 def main() -> None:
     app = App('builtin-cogs', 'custom-cogs')
@@ -9,6 +10,7 @@ def main() -> None:
 
 
 if __name__ == '__main__':
-    logging.basicConfig(level=logging.DEBUG)
-    logging.getLogger('discord').setLevel(logging.DEBUG)
+    if DEBUG:
+        logging.basicConfig(level=logging.DEBUG)
+        logging.getLogger('discord').setLevel(logging.DEBUG)
     main()

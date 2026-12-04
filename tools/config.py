@@ -33,7 +33,7 @@ class Config:
     @dataclass
     class DictKey:
         key: str
-    
+
     type Data = Config.Root | Config.Child | Config.DictKey
 
     def __init__(self, data: Config.Data) -> None:
@@ -132,7 +132,7 @@ class Config:
         if isinstance(json, dict):
             return len(json)
         raise TypeError('Config.__len__: only list or dict have a length')
-    
+
     # TODO: iterating can be a data race, but ostrich algorithm may suffice
 
     def __iter__(self) -> Iterator[Config]:
@@ -186,7 +186,6 @@ class Config:
                 self.config = config.clone()
                 config.root().writable = self
 
-        
         # reuse read-only interface
 
         def root(self) -> Config.Root: return self.config.root()
@@ -224,7 +223,6 @@ class Config:
         def save(self, force: bool = False) -> bool:
             return self.config.save(force=force)
 
-        
         # new methods in writable context
 
         def check_open(self) -> None:
