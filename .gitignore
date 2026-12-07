@@ -6,6 +6,7 @@ tts/
 piper/
 watch.txt
 PLAYER_STORAGE.json
+PLAYER_STORAGE.csv
 shell.nix
 custom-cogs/
 .env
