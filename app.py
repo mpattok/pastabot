@@ -83,6 +83,8 @@ class App:
                 for _, mod_class in inspect.getmembers(mod, inspect.isclass):
                     if not issubclass(mod_class, commands.Cog):
                         continue
+                    if mod_class.__name__.startswith('_'):
+                        continue
                     asyncio.run(self.bot.add_cog(mod_class(self)))
                 end += 1
             except Exception as e:
