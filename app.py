@@ -79,6 +79,7 @@ class App:
                 if spec is None or spec.loader is None:
                     raise ImportError(f'no module spec for {path}')
                 mod = importlib.util.module_from_spec(spec)
+                sys.modules[name] = mod
                 spec.loader.exec_module(mod)
                 for _, mod_class in inspect.getmembers(mod, inspect.isclass):
                     if not issubclass(mod_class, commands.Cog):
